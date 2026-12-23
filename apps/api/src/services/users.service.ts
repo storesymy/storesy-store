@@ -13,6 +13,7 @@ import type {
   UserPage,
 } from "@storesy/shared";
 import { AppError, badRequest, conflict, forbidden, notFound } from "../core/errors";
+import { primaryOrigin } from "../core/security";
 import * as integrationsRepo from "../models/integrations.repository";
 import type { UserRow } from "../models/schema";
 import * as usersRepo from "../models/users.repository";
@@ -45,7 +46,9 @@ function newInviteToken(): string {
 }
 
 function inviteLink(env: Env, token: string): string {
-  return `${env.WEB_ORIGIN.replace(/\/+$/, "")}/invite/${token}`;
+  // WEB_ORIGIN may list several origins/wildcards (custom domain + *.pages.dev);
+  // links always use the first concrete origin, never a comma-separated value.
+  return `${primaryOrigin(env).replace(/\/+$/, "")}/invite/${token}`;
 }
 
 function isExpired(row: UserRow): boolean {

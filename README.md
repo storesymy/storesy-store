@@ -123,6 +123,7 @@ simply deletes the pending row; the refresh token is encrypted with
    https://smbiz.pages.dev/api/integrations/gmail/oauth/callback
    https://kakbelle.pages.dev/api/integrations/gmail/oauth/callback
    https://drhasseenah.pages.dev/api/integrations/gmail/oauth/callback
+   https://store.drhasseenah.com/api/integrations/gmail/oauth/callback
    ```
 
 5. Copy the client ID and secret into each GitHub Environment:
@@ -500,10 +501,38 @@ The deploy workflow renders `apps/api/wrangler.deploy.jsonc` from the committed
 file is gitignored and contains no secrets. `API_ORIGIN` is then set on the Pages
 project by CI, so the Pages dashboard needs no manual environment variables.
 
-The SPA origin allowlist is the CSRF defence: the API rejects state-changing
-requests whose `Origin` is not in `WEB_ORIGIN`. The bootstrap prints the exact
-Pages URL; it may be a comma-separated list if both a custom domain and
-`*.pages.dev` are used.
+The API's CSRF guard allows state-changing requests when the browser `Origin`
+matches the public origin stamped by the root Pages Function. The Pages
+Function overwrites `X-Storesy-Public-Origin` with the host the browser actually
+visited, so any custom domain attached to the Pages project — and its
+`*.pages.dev` URL — is treated as same-origin automatically. It does not need to
+be listed in `WEB_ORIGIN` for login or API writes, and attaching more custom
+domains needs no Worker redeploy.
+
+`WEB_ORIGIN` is still the explicit allowlist (exact origins or `*.` subdomain
+wildcards, comma-separated) for cross-origin callers, and its first concrete
+entry is used for invitation links, the Gmail OAuth fallback and the health
+check. Scheme and port must match a wildcard, and the apex does not match:
+
+```text
+WEB_ORIGIN=https://store.drhasseenah.com,https://drhasseenah.pages.dev,https://*.drhasseenah.com
+```
+
+Entries containing `*` are skipped for link building. Wildcards match any
+subdomain depth, e.g. `https://*.drhasseenah.com` matches
+`https://shop.drhasseenah.com` and `https://a.b.drhasseenah.com`. List the
+concrete primary origin first.
+
+Cross-origin or direct requests whose `Origin` is not same-origin, proxied by
+the Pages Function, or allowlisted fail with `csrf_rejected` (“Request origin is
+not allowed”). Gmail OAuth still requires each custom domain's exact callback
+URL to be registered in Google Cloud (`https://<domain>/api/integrations/gmail/oauth/callback`).
+
+> **Do not wildcard shared hosting domains such as `https://*.pages.dev`.**
+> Anyone can create a Pages project under `pages.dev`, and projects there are
+> same-site with each other, so a wildcard would trust an attacker's project.
+> List each own project origin exactly instead. Only wildcard a domain whose
+> every subdomain you control.
 
 ### Rotation and rollback
 

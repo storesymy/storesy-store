@@ -13,16 +13,19 @@
  * static bundle through `env.ASSETS`, which Pages provides automatically.
  *
  * Everything under `/api` and every slug path is passed to the API Worker
- * *verbatim* — method, body and headers intact. That matters for three
- * headers in particular: `Cookie` (the session), `Origin` (the Worker's CSRF
- * check) and the response's `Set-Cookie` (`__Host-storesy_sid`, whose prefix
- * the browser rejects the cookie over if a `Domain` ever creeps in). The
- * response is returned as-is rather than re-wrapped, so `Cache-Control:
+ * with method, body and headers intact — plus `X-Storesy-Public-Origin`, which
+ * this function overwrites with the browser's origin so the Worker can verify
+ * same-origin writes on any custom domain. That matters for these headers in
+ * particular: `Cookie` (the session), `Origin` (the Worker's CSRF check), the
+ * stamped public origin and the response's `Set-Cookie` (`__Host-storesy_sid`,
+ * whose prefix the browser rejects the cookie over if a `Domain` ever creeps
+ * in). The response is returned as-is rather than re-wrapped, so `Cache-Control:
  * no-store` on a document and any `Set-Cookie` on an API write both survive.
  *
  * Configuration: one plain-text variable on the Pages project — `API_ORIGIN`,
  * the deployed Worker's address (e.g. `https://storesy-api.<account>.workers.dev`).
  */
+import { PUBLIC_ORIGIN_HEADER } from "../../../packages/shared/src/origin";
 import { classifyPublicPath } from "../../../packages/shared/src/routing";
 
 interface Env {
@@ -54,6 +57,9 @@ async function forward(env: Env, request: Request): Promise<Response> {
 
   const headers = new Headers(request.headers);
   headers.delete("Host"); // the Worker's address, not the browser's
+  // Always overwrite: this is how the Worker knows which public origin the
+  // browser used on Pages custom domains it has never seen configured.
+  headers.set(PUBLIC_ORIGIN_HEADER, incoming.origin);
 
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
   const init: RequestInit = { method: request.method, headers, redirect: "follow" };

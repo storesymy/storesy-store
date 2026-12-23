@@ -111,6 +111,29 @@ describe("user invitations", () => {
     expect(send.messages[0]?.text).not.toContain(row?.inviteTokenHash ?? "never");
   });
 
+  it("builds invite links from the first concrete origin when WEB_ORIGIN has a list", async () => {
+    const send = captureSend();
+    const multiOriginEnv = {
+      ...env,
+      WEB_ORIGIN: "https://*.drhasseenah.com,https://store.drhasseenah.com",
+    } as unknown as Env;
+    await users.invite(
+      multiOriginEnv,
+      await ownerRow(),
+      {
+        name: "Custom Domain User",
+        email: "custom-domain@store.test",
+        role: "staff",
+        menuAccess: ["dashboard"],
+      },
+      { send: send.send },
+    );
+
+    expect(send.messages).toHaveLength(1);
+    expect(send.messages[0]?.text).toContain("https://store.drhasseenah.com/invite/");
+    expect(send.messages[0]?.text).not.toContain("drhasseenah.pages.dev/invite");
+  });
+
   it("refuses login until the invitation is accepted", async () => {
     await expect(
       auth.login(env, { email: "staff-one@store.test", password: "anything123" }, "127.0.0.1"),
